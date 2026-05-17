@@ -1,69 +1,129 @@
-# Auth Service
+# 🔐 Auth Service
 
-`auth-service` follows two upstream sources of truth:
+The security and fine-grained authorization authority of the platform, enforcing strict role-permission consistency, JWT profile verification, and microservice-level access control via high-performance gRPC interceptors.
 
-- `shared-kernel` owns framework-agnostic domain, application, contract primitives, results, and context abstractions.
-- `shared-services` owns runtime lanes, starter wiring, transport ownership, operational guardrails, and shared persistence defaults.
+---
 
-## Service Rules
+<p align="center">
+  <img src="https://img.shields.io/badge/Java-25-orange?style=for-the-badge&logo=oracle" alt="Java 25" />
+  <img src="https://img.shields.io/badge/Spring_Boot-3.4.x-brightgreen?style=for-the-badge&logo=springboot" alt="Spring Boot" />
+  <img src="https://img.shields.io/badge/gRPC-Protobuf-blue?style=for-the-badge&logo=grpc" alt="gRPC" />
+  <img src="https://img.shields.io/badge/Apache_Kafka-Egress-black?style=for-the-badge&logo=apachekafka" alt="Kafka" />
+  <img src="https://img.shields.io/badge/Redis-Redisson-red?style=for-the-badge&logo=redis" alt="Redis" />
+  <img src="https://img.shields.io/badge/ArchUnit-Validated-blue" alt="ArchUnit" />
+</p>
 
-- Transport adapters own transport error mapping and logging.
-- Shared platform persistence defaults stay in `shared-services`; service-local `JpaRepository` usage is a service-specific JPA-lane exception only.
-- Contract modules must be lane-specific.
-- `auth-contract` = transport-agnostic business contract boundary.
-- `auth-contract-grpc` = protobuf transport contract for gRPC consumers.
-- Public role shape is enum-only for this wave; system roles are exposed as fixed values rather than free-form role ids.
+---
 
-## Build Contract
+## 🏗️ Internal Architecture Boundary
 
-- Use `auth-service/.mvn/maven.config` for `${revision}` during local module builds.
-- Use `auth-service/.mvn/settings.xml` or `identity-service/.mvn/settings.xml` so both services share the same local Maven repository at `E:\MyProject\SharedMicro\.m2-codex-shared`.
-- Local end-to-end chain is: platform artifacts -> `identity-contract` + `auth-contract-grpc` -> `identity-service`.
+`auth-service` strictly follows the **Clean Hexagonal Architecture** model, decoupling core domain logic from runtime frameworks, transport lanes, and persistent adapters.
 
-## Local Truth Files
+```mermaid
+graph TD
+    subgraph Infrastructure Layer [🔌 Infrastructure Adapters]
+        Web[🌐 HTTP REST Controller]
+        GrpcService[⚡ gRPC Service Server]
+        KafkaConsumer[📬 Kafka Integration Consumer]
+        Postgres[🗄️ PostgreSQL Persistence]
+        RedisCache[💾 Redisson Cache Port]
+    end
 
-- [VIOLATIONS.md](./VIOLATIONS.md)
-- Module READMEs under each module directory
+    subgraph Application Layer [⚙️ Application Use Cases]
+        Commands[📥 Commands: Role/Permission Management]
+        Queries[📤 Queries: Profile View Lookup]
+        Decision[🛡️ Authorization Decision Engine]
+    end
 
-## Current Runtime Defaults
+    subgraph Domain Layer [🎯 Domain Core - Pure Java]
+        RoleAggregate[👑 Role Aggregate]
+        PermissionVO[🔑 Permission Value Object]
+        DomainEvents[📣 Domain Events]
+    end
 
-- Local messaging remains Kafka-first.
-- Standalone `dev` is HTTP-first.
-- gRPC server and Redisson-backed lanes are opt-in, not ambient defaults.
-- Standalone `dev` keeps inbox/outbox command-worker lanes disabled unless the service owns the matching capability beans.
-- Runtime boundary is explicit:
-  - `identity-service` owns authentication, session lifecycle, and JWT issuance
-  - `auth-service` owns authorization profile, authorization decision, role/permission consistency, and inbound identity events
+    Web --> Commands
+    GrpcService --> Decision
+    KafkaConsumer --> Commands
+    
+    Commands --> RoleAggregate
+    Queries --> RoleAggregate
+    Decision --> RoleAggregate
+    
+    Postgres -.->|Implements| Commands
+    RedisCache -.->|Caches| Queries
+    
+    classDef infra fill:#2d3748,stroke:#4a5568,stroke-width:2px,color:#fff;
+    classDef app fill:#1a365d,stroke:#2b6cb0,stroke-width:2px,color:#fff;
+    classDef domain fill:#744210,stroke:#d69e2e,stroke-width:2px,color:#fff;
+    class Web,GrpcService,KafkaConsumer,Postgres,RedisCache infra;
+    class Commands,Queries,Decision app;
+    class RoleAggregate,PermissionVO,DomainEvents domain;
+```
 
-## Runtime Delivery
+---
 
-- Root `Dockerfile` packages `auth-infrastructure` as the deployable image.
-- Root `Jenkinsfile` is the canonical per-service CI shape:
-  - build
-  - test
-  - scan
-  - docker build/push
-  - update `config-repo/environments/<env>/auth-service/values.yaml`
-- GitOps deploys `auth-service` independently through one ArgoCD application per environment.
-- Shared observability stack scrapes this service through:
-  - `/actuator/health`
-  - `/actuator/info`
-  - `/actuator/prometheus`
+## 📜 Upstream Sources of Truth
 
-## Semantic Port Rules
+This service aligns strictly to two shared platform contracts:
+*   **[`shared-kernel`](https://github.com/TriJames23/shared-kernel)**: Owns framework-agnostic domain base classes (`IAggregateRepository`, logical ids), result containers, and execution context abstractions.
+*   **[`shared-services`](https://github.com/TriJames23/shared-services)**: Owns ambient runtime setups, transactional outbox/inbox processing, thread-pooling, distributed Redis locks, and transport configuration.
 
-- `IRoleRepository` is the aggregate command-side port and now extends `IAggregateRepository`.
-- `IAuthorizationReadRepository` is the read-side port and now extends `IReadRepository` through `AuthorizationSubjectId`, returning `AuthorizationProfileView` instead of application DTOs.
-- `IAuthorizationSubjectVersionRepository` and `IAuthorizationProfileCachePort` are support ports for profile-version consistency and cache invalidation.
-- `IPermissionRepository` and `IUserRoleRepository` stay service-specific support ports because they model support lookups/writes rather than aggregate lifecycle or stable projection access.
-- Messaging and saga boundaries must stay explicit through `IIntegrationEventHandler`, `IIntegrationCommandTypeRegistry`, and `ICommandDispatcher`.
-- Service code emits semantic metrics only; Prometheus, Alertmanager, and raw metric names stay platform-owned.
+---
 
-## Authorization Shape
+## ⚖️ Service-Specific Design Rules
 
-- Application lanes are now:
-  - `command/` for role and permission management
-  - `query/` for profile lookup and compatibility permission checks
-  - `decision/` for context-aware authorization decisions via `IQueryBus`
-- Canonical permission format is lower-case `resource:action`.
-- Authorization profile contract now includes `roles`, `permissions`, `claims`, and `version`.
+> [!IMPORTANT]
+> To maintain the high architectural standards of the project, all developers must adhere to the following rules:
+
+*   **Transport Adapter Isolation:** Adapters own their local exceptions and mapping to HTTP/gRPC formats. No framework or transport exceptions should leak inside domain or application layers.
+*   **Contract Isolation:** Contract modules must be strictly separated.
+    *   `auth-contract` handles transport-agnostic business JSON dtos and Kafka event schemas.
+    *   `auth-contract-grpc` compiles Protobuf structures and generates gRPC stub bindings.
+*   **Role Constraint:** Public role shapes are strictly enum-only for this wave. System roles are exposed as fixed values rather than free-form role ids to prevent permission drift.
+*   **Metric Stewardship:** Code emits semantic metrics via Micrometer counter/timer ports. Raw dashboard mapping and alerting belong entirely in cluster Prometheus templates.
+
+---
+
+## 🛠️ Build & Development Contracts
+
+### ⚙️ Sharing Local Repository
+`auth-service` and `identity-service` share a localized Maven repository path at `E:\MyProject\SharedMicro\.m2-codex-shared`. This allows contract changes to propagate instantly between services during local development loops without needing to publish to external registries.
+
+### 🧪 Selective Maven Verification
+To build, install, or run tests selectively:
+```bash
+# Verify only contracts and application use cases:
+mvn clean install -pl :auth-service,auth-contract,auth-contract-grpc -DskipTests
+
+# Run ArchUnit guardrail checks:
+mvn test -pl auth-architecture-tests
+```
+
+---
+
+## 🚦 Local Operational Defaults
+
+*   **Messaging System:** Local development Defaults to Apache Kafka.
+*   **Local Execution Mode:** Standalone `dev` profile utilizes HTTP-first lanes. gRPC server listeners and Redisson cache invalidations are active opt-in profiles (`grpc,redis`).
+*   **Inbox/Outbox Workers:** Standalone `dev` disables background command/event outbox workers unless specific capability beans are active.
+*   **Observability Hooks:** Prometheus metrics and Kubernetes probes are exposed at:
+    *   `GET /actuator/health`
+    *   `GET /actuator/info`
+    *   `GET /actuator/prometheus`
+
+---
+
+## 🔒 Semantic Port & Domain Rules
+
+*   **`IRoleRepository`**: The command aggregate gateway extending kernel base `IAggregateRepository`.
+*   **`IAuthorizationReadRepository`**: The read aggregate gateway returning pure `AuthorizationProfileView` rather than mutable database models or transient DTOs.
+*   **Permission Format:** Formatted as lower-case `resource:action` strings (e.g. `user:create`, `role:assign`).
+*   **Authorization Profile:** Encapsulates the immutable payload of `roles`, `permissions`, `claims`, and `version` resolved inside the `auth-domain` decision context.
+
+---
+
+## 📂 Repository Context Files
+
+*   👉 **[HANDBOOK.md](./HANDBOOK.md)** — Step-by-step developer tasks, service setups, and testing instructions.
+*   👉 **[BUSINESS-FLOWS.md](./BUSINESS-FLOWS.md)** — Complete step-by-step walk-throughs of all service business capabilities.
+*   👉 **[VIOLATIONS.md](./VIOLATIONS.md)** — Architectural guardrail rules and known validation exceptions.
