@@ -1,0 +1,163 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# auth-service │ PROD  (strict mode)
+# Platform owns mechanics. Service owns intent.
+# STRICT: không có fallback value, không có default credential.
+#         gRPC TLS only. Actuator: health only.
+# ═══════════════════════════════════════════════════════════════════════════════
+
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL}
+    username: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 5MB
+      max-request-size: 6MB
+
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+    show-sql: false
+    
+  flyway:
+    enabled: true
+    baseline-version: 0
+    baseline-description: "Initial migration"
+    locations: classpath:db/migration
+    default-schema: public
+    table: flyway_schema_history
+    baseline-on-migrate: true
+    validate-on-migrate: true
+    out-of-order: true
+
+server:
+  port: 8081
+  shutdown: graceful
+
+logging:
+  level:
+    root: WARN
+    com.betatrem: INFO
+    org.springframework.kafka: WARN
+    org.apache.kafka: ERROR
+
+# ─── Service Intent ───────────────────────────────────────────────────────────
+platform:
+  grpc:
+    server:
+      enabled: true
+      port: 9094
+    clients:
+      # This service is the Authorization service (server). Client knobs are kept for consistency with the platform template.
+      authorization:
+        enabled: ${AUTH_GRPC_ENABLED:false}
+        host: ${AUTH_GRPC_HOST:}
+        port: ${AUTH_GRPC_PORT:9094}
+        plaintext: ${AUTH_GRPC_PLAINTEXT:true}
+
+  security:
+    grpc:
+      jwt:
+        verify: true
+    jwt:
+      rsa:
+        issuer: identity-service
+        # private-key-pem: ${JWT_PRIVATE_KEY}
+        public-key-pem: ${JWT_PUBLIC_KEY}
+
+  pipeline:
+    enabled: true
+
+  idempotency:
+    enabled: true
+    provider: persistence
+    require-for-public-write: true
+    ttl: 24h
+
+  audit:
+    enabled: true
+    system-user: system
+    require-context: true
+
+  outbox:
+    enabled: true
+    publishing:
+      schema-version: v1
+      partition-strategy: AGGREGATE_ID
+    cleanup:
+      enabled: false
+    commands:
+      enabled: false
+
+  inbox:
+    enabled: true
+    cleanup:
+      enabled: true
+      retention-days: 7
+    commands:
+      enabled: false
+
+  saga:
+    enabled: false
+
+# ─── Messaging ────────────────────────────────────────────────────────────────
+messaging:
+  broker: KAFKA
+  kafka:
+    # NOTE: if you run a local Kafka on 9092 (identity docker-compose), this conflicts with platform.grpc.server.port=9092.
+    # In dev, either change Kafka port, or change this service gRPC port.
+    bootstrap-servers: ${MESSAGING_KAFKA_BOOTSTRAP_SERVERS}
+    topic:
+      prefix: platform
+      suffix: ""
+      separator: "."
+      type-to-topic-mapping:
+        identity.user.registered.v1: integration-events
+    key:
+      type: AGGREGATE_ID
+
+# ─── Storage ──────────────────────────────────────────────────────────────────
+app:
+  storage:
+    enabled: true
+    provider: S3
+    s3:
+      enabled: true
+      region: ${AWS_REGION}
+      access-key: ${AWS_ACCESS_KEY}
+      secret-key: ${AWS_SECRET_KEY}
+      bucket-name: ${S3_BUCKET}
+      
+# ─── Feature flags ────────────────────────────────────────────────────────────
+observability:
+  enabled: true
+
+resilience:
+  enabled: true
+
+redis:
+  enabled: true
+
+search:
+  enabled: false
+
+# STRICT: health only — không expose info/prometheus ra ingress public
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true

@@ -1,0 +1,159 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# auth-service │ LOCAL
+# Platform owns mechanics. Service owns intent.
+# ═══════════════════════════════════════════════════════════════════════════════
+
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/auth
+    username: postgres
+    password: 123456
+    driver-class-name: org.postgresql.Driver
+
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 5MB
+      max-request-size: 6MB
+
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+  jpa:
+    hibernate:
+      ddl-auto: none
+    properties:
+      # jakarta.persistence.schema-generation.scripts.action: create
+      # jakarta.persistence.schema-generation.scripts.create-target: build/schema.sql
+      # jakarta.persistence.schema-generation.create-source: metadata
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+    show-sql: false
+    
+  flyway:
+    enabled: true
+    baseline-version: 0
+    baseline-description: "Initial migration"
+    locations: classpath:db/migration
+    default-schema: public
+    table: flyway_schema_history
+    baseline-on-migrate: true
+    validate-on-migrate: true
+    out-of-order: true
+
+server:
+  port: 8081
+  shutdown: graceful
+
+logging:
+  level:
+    com.betatrem: DEBUG
+    org.springframework.kafka: WARN
+    org.apache.kafka: WARN
+
+# ─── Service Intent ───────────────────────────────────────────────────────────
+platform:
+  grpc:
+    server:
+      enabled: true
+      port: 9094
+    clients:
+      # This service is the Authorization service (server). Client knobs are kept for consistency with the platform template.
+      authorization:
+        enabled: false
+        host: localhost
+        port: 9094
+        plaintext: true
+
+  security:
+    grpc:
+      jwt:
+        verify: true
+    jwt:
+      rsa:
+        issuer: identity-service
+        # private-key-location: classpath:keys/local/private.pem
+        public-key-location: classpath:keys/local/public.pem
+
+  pipeline:
+    enabled: true
+
+  idempotency:
+    enabled: true
+    provider: persistence
+    require-for-public-write: true
+    ttl: 24h
+
+  audit:
+    enabled: true
+    system-user: system
+    require-context: true
+
+  outbox:
+    enabled: true
+    publishing:
+      schema-version: v1
+      partition-strategy: AGGREGATE_ID
+    cleanup:
+      enabled: false
+    commands:
+      enabled: false
+
+  inbox:
+    enabled: true
+    cleanup:
+      enabled: true
+      retention-days: 7
+    commands:
+      enabled: false
+
+  saga:
+    enabled: false
+
+# ─── Messaging ────────────────────────────────────────────────────────────────
+messaging:
+  broker: KAFKA
+  kafka:
+    # NOTE: if you run a local Kafka on 9092 (identity docker-compose), this conflicts with platform.grpc.server.port=9092.
+    # In dev, either change Kafka port, or change this service gRPC port.
+    bootstrap-servers: localhost:9092
+    topic:
+      prefix: platform
+      suffix: ""
+      separator: "."
+      type-to-topic-mapping:
+        identity.user.registered.v1: integration-events
+    key:
+      type: AGGREGATE_ID
+
+# ─── Storage ──────────────────────────────────────────────────────────────────
+app:
+  storage:
+    enabled: true
+    provider: LOCAL
+    upload-timeout-minutes: 30
+    local:
+      base-path: ./storage
+    s3:
+      enabled: false
+      region: ap-southeast-1
+      access-key: xxx
+      secret-key: xxx
+      bucket-name: your-bucket
+    azure:
+      connection-string: ""
+      storage-account-name: ""
+      storage-account-key: ""
+      
+# ─── Feature flags ────────────────────────────────────────────────────────────
+observability:
+  enabled: true
+
+resilience:
+  enabled: true
+
+redis:
+  enabled: ${REDIS_ENABLED:false}
+
+search:
+  enabled: false

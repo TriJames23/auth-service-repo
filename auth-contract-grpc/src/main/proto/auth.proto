@@ -1,0 +1,65 @@
+syntax = "proto3";
+
+package auth.contract.v1;
+
+import "google/protobuf/struct.proto";
+
+option java_multiple_files = true;
+option java_package = "com.betatrem.auth_contract.grpc";
+option java_outer_classname = "AuthContractProto";
+
+service AuthorizationService {
+  rpc CheckPermission (CheckPermissionRequest) returns (CheckPermissionResponse);
+  rpc CheckPermissions (CheckPermissionsRequest) returns (CheckPermissionsResponse);
+  rpc DecidePermission (DecidePermissionRequest) returns (DecidePermissionResponse);
+  rpc GetProfile (GetProfileRequest) returns (GetProfileResponse);
+}
+
+enum SystemRole {
+  SYSTEM_ROLE_UNSPECIFIED = 0;
+  SYSTEM_ROLE_ADMIN = 1;
+  SYSTEM_ROLE_USER = 2;
+  SYSTEM_ROLE_SELLER = 3;
+}
+
+message CheckPermissionRequest {
+  string permission_code = 1;
+}
+
+message CheckPermissionResponse {
+  bool allowed = 1;
+}
+
+message CheckPermissionsRequest {
+  repeated string permission_codes = 1;
+}
+
+message CheckPermissionsResponse {
+  map<string, bool> results = 1;
+}
+
+message DecidePermissionRequest {
+  string user_id = 1;
+  string tenant_id = 2;
+  string action = 3;
+  google.protobuf.Struct resource_context = 4;
+}
+
+message DecidePermissionResponse {
+  bool allowed = 1;
+  string reason = 2;
+}
+
+message GetProfileRequest {
+  string user_id = 1;
+  string tenant_id = 2;
+}
+
+message GetProfileResponse {
+  string user_id = 1;
+  string tenant_id = 2;
+  repeated SystemRole roles = 3;
+  repeated string permissions = 4;
+  map<string, string> claims = 5;
+  int64 profile_version = 6;
+}

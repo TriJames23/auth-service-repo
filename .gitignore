@@ -1,0 +1,11 @@
+target/
+.idea/
+.vscode/
+*.iml
+.settings/
+.classpath
+.project
+effective-pom*
+.flattened-pom.xml
+.git
+*.pem

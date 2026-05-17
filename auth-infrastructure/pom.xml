@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.betatrem.public</groupId>
+
+        <artifactId>auth-service</artifactId>
+        <version>${revision}</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>auth-infrastructure</artifactId>
+    <packaging>jar</packaging>
+
+    <name>Auth Infrastructure</name>
+    <description>Auth Service - Infrastructure Layer</description>
+
+    <dependencies>
+        <!-- Platform starter: command bus, context, pipeline behaviors, capabilities (opt-in via properties) -->
+        <dependency>
+            <groupId>com.betatrem</groupId>
+            <artifactId>shared-services-infrastructure-starter</artifactId>
+        </dependency>
+
+        <!-- Service adapters (split modules) -->
+        <dependency>
+            <groupId>com.betatrem.public</groupId>
+            <artifactId>auth-infrastructure-web</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.betatrem.public</groupId>
+            <artifactId>auth-infrastructure-persistence</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.betatrem.public</groupId>
+            <artifactId>auth-infrastructure-security</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.betatrem.public</groupId>
+            <artifactId>auth-infrastructure-grpc</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.betatrem.public</groupId>
+            <artifactId>auth-infrastructure-messaging</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+
+        <!-- Kafka (required to activate platform KafkaMessagingAutoConfiguration; starter keeps it optional) -->
+        <dependency>
+            <groupId>org.springframework.kafka</groupId>
+            <artifactId>spring-kafka</artifactId>
+        </dependency>
+
+        <!-- Auth Service -->
+        <dependency>
+            <groupId>com.betatrem.public</groupId>
+            <artifactId>auth-application</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        
+        <dependency>
+            <groupId>com.betatrem.public</groupId>
+            <artifactId>auth-contract</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <!-- Consumed integration events published by Identity via outbox -->
+        <dependency>
+            <groupId>com.betatrem.public</groupId>
+            <artifactId>identity-contract</artifactId>
+        </dependency>
+
+        <!-- Default DB -->
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-flyway</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+                
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>repackage</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>
